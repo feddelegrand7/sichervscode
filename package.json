@@ -1,7 +1,7 @@
 {
   "name": "sicher-vscode",
   "displayName": "sicher: Types for R",
-  "description": "Type checking for R as you type: live errors, hovers, completions, quick fixes and type generation for the sicher type system.",
+  "description": "Type checking for R code.",
   "version": "0.1.0",
   "publisher": "feddelegrand7",
   "author": {
