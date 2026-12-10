@@ -1,0 +1,159 @@
+<p align="center">
+  <img src="media/icon.png" width="128" alt="sicher logo: a kangaroo holding a shield with an R">
+</p>
+
+<h1 align="center">sicher — Types for R</h1>
+
+<p align="center">
+  Type errors in your R code <b>as you type</b>, worded exactly like <a href="https://github.com/feddelegrand7/sicher">sicher</a>'s own.
+</p>
+
+---
+
+[sicher](https://github.com/feddelegrand7/sicher) is a runtime type system for R: `x %:% Integer %<-% 5L` declares a typed variable, and sicher stops any value of the wrong type when the code runs. This extension brings those checks into the editor. It reads your code, knows your types (even ones defined in another file), and shows what sicher would reject before you ever run it. It also nudges untyped code towards types.
+
+![Live type errors in the editor and the Problems panel](images/live-checks.png)
+
+## Quick start
+
+1. Install sicher in R: `install.packages("sicher")`
+2. Install this extension.
+3. Open an R file that uses sicher (one with `library(sicher)`), or any file of a package that imports it.
+
+That's it: no R session, no configuration. The status bar shows how much of the file is typed (**🛡 85% typed**). Click it for the extension's menu.
+
+Want to try it first? The [`examples/`](https://github.com/feddelegrand7/sichervscode/tree/main/examples) folder of this repository has one small file per feature. Open the folder in VS Code and every screenshot below is reproducible.
+
+## Features
+
+### Live type checking
+
+Every declaration, reassignment and typed function call is checked while you type:
+
+```r
+User <- create_list_type(list(id = Integer, name = String, status = Enum("active", "paused")))
+
+ada %:% User %<-% list(id = 1L, nmae = "Ada", status = "actve")
+#> Type error in 'ada$name': Missing required field (expected string)
+#> Type error in 'ada$nmae': Unexpected field (valid fields: id, name, status). Did you mean 'name'?
+#> Type error in 'ada$status': Expected enum["active", "paused"], got string. Did you mean "active"?
+```
+
+The extension checks:
+- typed declarations `x %:% Type %<-% value`, and every later reassignment: `x <- …`, `x$field <- …`, `x[i] <- …`
+- `Readonly()` variables that are reassigned
+- calls to `typed_function()`s: argument types, defaults, literal return values
+- list, data frame, `Record()` and `DiscriminatedUnion()` types: missing, mistyped and unexpected fields, `Optional()`, `Default()`, `Alias()`
+- `x$typo` on a typed list (always `NULL` in R)
+- unknown type names (`Strng` → *Did you mean 'String'?*) and invalid constructor arguments (`Between(5, 1)`)
+- common slips: `x %:% Type <- value` (should be `%<-%`), and `params` that name no parameter, which sicher would silently never check
+
+Code that is *meant* to fail stays quiet: inside `expect_error()`, `try()`, `tryCatch()` and `is_type()`, after `options(sicher.mode = "off")`, and after `untype(x)`.
+
+### Hovers and inlay hints
+
+Hover any variable, field, parameter or typed function to see its type. Typed functions show their signature right in the code.
+
+![Hover on a typed function, with inlay hints for parameter and return types](images/hover.png)
+
+### Completion
+
+Types after `%:%` and wherever a type is expected (`params = list(…)`, `.return =`, `Optional(…)`, …), with your own types first:
+
+![Type completion after %:%](images/completion-types.png)
+
+Fields after `x$`, with their types:
+
+![Field completion after x$](images/completion-fields.png)
+
+### Signature help for typed functions
+
+![Signature help for a typed function](images/signature-help.png)
+
+### Exhaustive `match_type()`
+
+A `match_type()` that forgets a case of an `Enum()`, `Literal()`, union or `DiscriminatedUnion()` is flagged, and completion offers the missing handlers:
+
+![Completion of a missing match_type() handler](images/match-type.png)
+
+### Add types to untyped code
+
+Untyped variables and functions get a gentle suggestion, an inlay hint with the inferred type, and a quick fix that writes the annotation. **sicher: Add Types to All Untyped Variables in File** does the whole file at once.
+
+![Quick fix that annotates an untyped variable](images/quick-fix.png)
+
+Too chatty? Set `sicher.untypedCode` to `hint` or `off`, or put `# sicher: relaxed` at the top of a file. Want to be strict? `# sicher: strict` turns the suggestions into warnings.
+
+### Generate a type from real data
+
+Select an expression such as `read.csv("orders.csv")` or `jsonlite::fromJSON("response.json")`, right-click and choose **sicher: Generate Type from R Expression…**. R evaluates it (loading your package first when the workspace is one) and the extension writes a type that describes the value. When the expression is the value of an assignment, the variable is annotated with the new type too.
+
+![A data frame type generated from data.frame(...)](images/generate-type.png)
+
+This is the only feature that runs R, and it runs only when you ask, in trusted workspaces.
+
+### And more
+
+- **Semantic highlighting** of type names, `%:%` / `%<-%`, typed variables (readonly ones as constants), typed parameters and functions
+- **Go to Definition** from `x$field` to the field's declaration; **Go to Symbol in Workspace** (Ctrl+T / Cmd+T) lists every type, typed function and typed variable
+- **sicher: Show Type Coverage** ranks the files of the workspace, least typed first
+- **Snippets**: `typed`, `readonly`, `tfn`, `listtype`, `dftype`, `enum`, `union`, `match_type`, `check_type`
+- **Types across files**: a type defined in `R/types.R` is known in `R/users.R` and in your tests, and editing it re-checks every file that uses it
+
+## Which files are checked
+
+With the default `"sicher.enable": "auto"`, a file is checked when it uses sicher (`library(sicher)`, `sicher::`, `%:%`, `typed_function()`, …) or belongs to a package whose `DESCRIPTION` lists sicher. Other R code is never touched. Choose **Check All R Files** from the status bar menu to check every R file of the workspace.
+
+Comments control a file or a line:
+
+| Comment | Effect |
+| --- | --- |
+| `# sicher: strict` | untyped code is a warning in this file |
+| `# sicher: relaxed` | no suggestions for untyped code in this file |
+| `# sicher: off` | do not check this file |
+| `# sicher: on` | check this file even in `auto` mode |
+| `# sicher-ignore` | no errors on this line |
+| `# sicher-ignore-next-line` | no errors on the next line |
+
+## Settings
+
+| Setting | Default | |
+| --- | --- | --- |
+| `sicher.enable` | `auto` | `auto`, `always` or `never` |
+| `sicher.untypedCode` | `information` | how strongly to suggest types: `off`, `hint`, `information`, `warning` |
+| `sicher.untypedCodeInTests` | `false` | also suggest types in `tests/` |
+| `sicher.inference.strict` | `false` | suggest exact types (`Scalar(Double)`, `String[3]`) like `infer_type(strict = TRUE)` |
+| `sicher.inlayHints.inferredTypes` | `true` | inferred types next to untyped variables |
+| `sicher.inlayHints.functionSignatures` | `true` | parameter and return types of typed functions |
+| `sicher.statusBar` | `true` | type coverage in the status bar |
+| `sicher.exclude` | `renv`, `packrat`, … | files not indexed for type definitions |
+| `sicher.rPath` | | Rscript for *Generate Type*; by default the R extension's `r.rpath.*`, the `PATH` or the usual install locations |
+
+## Requirements
+
+- VS Code 1.93 or later, or Positron, VSCodium, Cursor (through Open VSX)
+- R and the sicher package only for **Generate Type from R Expression**. All other features work without R.
+
+It works alongside the [R extension](https://marketplace.visualstudio.com/items?itemName=REditorSupport.r) and Positron's R support. They provide R's language server, and this extension adds the types.
+
+## How it works
+
+The checks are static. The extension parses R itself, with an error-tolerant parser validated against R's own parser on 832 files from CRAN packages. It models sicher's types and checks in TypeScript, so it reacts on every keystroke without a running R session. It knows the values of literals, vectors, lists, data frames and calls to typed functions. When a value cannot be known statically (the result of an arbitrary function call, or a variable assigned in a branch), it says nothing rather than guess. Every error it shows is one sicher would raise at run time.
+
+Found a false positive? Please [open an issue](https://github.com/feddelegrand7/sichervscode/issues) with the code that triggers it. Until it is fixed, `# sicher-ignore` silences that line.
+
+## Contributing
+
+```sh
+npm install
+npm run compile          # bundle to dist/
+npm test                 # typecheck, unit tests, and the extension in a real VS Code
+npm run screenshots      # retake the screenshots above from examples/
+npm run package          # build sicher-vscode-<version>.vsix
+```
+
+Press F5 in VS Code to open a demo workspace with the extension loaded.
+
+## License
+
+MIT © Mohamed El Fodil Ihaddaden

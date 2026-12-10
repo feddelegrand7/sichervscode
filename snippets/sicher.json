@@ -1,0 +1,108 @@
+{
+  "Typed variable": {
+    "prefix": [
+      "typed",
+      "%:%"
+    ],
+    "body": [
+      "${1:name} %:% ${2|String,Numeric,Integer,Double,Bool,List,DataFrame,Date|} %<-% ${0:value}"
+    ],
+    "description": "Declare a typed variable: every later assignment is checked (sicher)"
+  },
+  "Readonly variable": {
+    "prefix": [
+      "readonly",
+      "const"
+    ],
+    "body": [
+      "${1:NAME} %:% Readonly(${2:Numeric}) %<-% ${0:value}"
+    ],
+    "description": "Declare a variable that cannot be reassigned (sicher)"
+  },
+  "Typed function": {
+    "prefix": [
+      "typed_function",
+      "tfn"
+    ],
+    "body": [
+      "${1:name} <- typed_function(",
+      "  function(${2:x}) {",
+      "    ${0}",
+      "  },",
+      "  params = list(${2} = ${3:Any}),",
+      "  .return = ${4:Any}",
+      ")"
+    ],
+    "description": "A function whose arguments and return value are checked (sicher)"
+  },
+  "List type": {
+    "prefix": [
+      "create_list_type",
+      "listtype"
+    ],
+    "body": [
+      "${1:Person} <- create_list_type(list(",
+      "  ${2:name} = ${3:String},",
+      "  ${4:age} = ${5:Numeric}",
+      "))"
+    ],
+    "description": "A list type with named, typed fields (sicher)"
+  },
+  "Data frame type": {
+    "prefix": [
+      "create_dataframe_type",
+      "dftype"
+    ],
+    "body": [
+      "${1:Sales} <- create_dataframe_type(list(",
+      "  ${2:id} = ${3:Integer},",
+      "  ${4:amount} = ${5:Numeric}",
+      "))"
+    ],
+    "description": "A data frame type with typed columns (sicher)"
+  },
+  "Enum type": {
+    "prefix": [
+      "enum"
+    ],
+    "body": [
+      "${1:Status} <- Enum(\"${2:draft}\", \"${3:published}\")"
+    ],
+    "description": "A string that must be one of the given values (sicher)"
+  },
+  "Discriminated union": {
+    "prefix": [
+      "DiscriminatedUnion",
+      "union"
+    ],
+    "body": [
+      "${1:Shape} <- DiscriminatedUnion(\"${2:kind}\",",
+      "  ${3:circle} = create_list_type(list(${4:radius} = Numeric)),",
+      "  ${5:square} = create_list_type(list(${6:side} = Numeric))",
+      ")"
+    ],
+    "description": "A list that is one of several shapes, chosen by a tag field (sicher)"
+  },
+  "match_type": {
+    "prefix": [
+      "match_type"
+    ],
+    "body": [
+      "${1:result} <- match_type(${2:Type},",
+      "  ${3:case} = function(x) {",
+      "    ${0}",
+      "  }",
+      ")"
+    ],
+    "description": "Handle each case of a union, enum or discriminated union; sicher checks that every case is handled"
+  },
+  "check_type": {
+    "prefix": [
+      "check_type"
+    ],
+    "body": [
+      "check_type(${1:value}, ${2:Type})"
+    ],
+    "description": "Stop with a clear error unless the value matches the type (sicher)"
+  }
+}

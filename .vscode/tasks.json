@@ -1,0 +1,8 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    { "type": "npm", "script": "compile", "group": { "kind": "build", "isDefault": true }, "problemMatcher": "$esbuild" },
+    { "type": "npm", "script": "watch", "isBackground": true, "problemMatcher": "$esbuild-watch" },
+    { "label": "build tests", "type": "shell", "command": "node esbuild.mjs && node esbuild.mjs --tests", "problemMatcher": "$esbuild" }
+  ]
+}

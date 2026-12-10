@@ -1,0 +1,294 @@
+{
+  "name": "sicher-vscode",
+  "displayName": "sicher — Types for R",
+  "description": "Type checking for R as you type: live errors, hovers, completions, quick fixes and type generation for the sicher type system.",
+  "version": "0.1.0",
+  "publisher": "feddelegrand7",
+  "author": {
+    "name": "Mohamed El Fodil Ihaddaden"
+  },
+  "license": "MIT",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#2b4a6f",
+    "theme": "dark"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/feddelegrand7/sichervscode"
+  },
+  "bugs": {
+    "url": "https://github.com/feddelegrand7/sichervscode/issues"
+  },
+  "homepage": "https://github.com/feddelegrand7/sichervscode#readme",
+  "pricing": "Free",
+  "engines": {
+    "vscode": "^1.93.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters",
+    "Snippets"
+  ],
+  "keywords": [
+    "R",
+    "rstats",
+    "sicher",
+    "types",
+    "type checking",
+    "type system",
+    "static analysis",
+    "linter",
+    "typed functions",
+    "data validation",
+    "schema"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onLanguage:r",
+    "workspaceContains:**/*.R"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Static checks work everywhere. Generating a type from an R expression runs R, so it needs a trusted workspace.",
+      "restrictedConfigurations": [
+        "sicher.rPath"
+      ]
+    },
+    "virtualWorkspaces": {
+      "supported": "limited",
+      "description": "Only open files are checked; other files of the workspace are not indexed."
+    }
+  },
+  "contributes": {
+    "configuration": {
+      "title": "sicher",
+      "properties": {
+        "sicher.enable": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "always",
+            "never"
+          ],
+          "enumDescriptions": [
+            "Check files that use sicher (library(sicher), sicher::, %:%, typed_function(), ...) and files of packages that depend on sicher.",
+            "Check every R file.",
+            "Turn the extension off."
+          ],
+          "default": "auto",
+          "scope": "resource",
+          "description": "Which R files sicher checks."
+        },
+        "sicher.untypedCode": {
+          "type": "string",
+          "enum": [
+            "off",
+            "hint",
+            "information",
+            "warning"
+          ],
+          "enumDescriptions": [
+            "Do not point out untyped code.",
+            "Faint dots under untyped variables and functions (no entry in the Problems panel).",
+            "Blue squiggles and an entry in the Problems panel.",
+            "Yellow squiggles: nudge everyone to add types."
+          ],
+          "default": "information",
+          "scope": "resource",
+          "description": "How strongly to suggest adding sicher types to untyped variables, functions and parameters. A file can override it with a `# sicher: strict` comment (warnings) or `# sicher: relaxed` (off)."
+        },
+        "sicher.untypedCodeInTests": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "Also suggest types in test files (tests/testthat/)."
+        },
+        "sicher.inference.strict": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "Suggest exact types: Scalar(Numeric) for single values and String[3] for fixed lengths, like infer_type(strict = TRUE)."
+        },
+        "sicher.inlayHints.inferredTypes": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Show the inferred sicher type next to untyped variables (double-click the hint to add the annotation)."
+        },
+        "sicher.inlayHints.functionSignatures": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Show the return type after typed function definitions."
+        },
+        "sicher.statusBar": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the type coverage of the current R file in the status bar."
+        },
+        "sicher.exclude": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "**/renv/**",
+            "**/packrat/**",
+            "**/.Rproj.user/**",
+            "**/*.Rcheck/**",
+            "**/revdep/**",
+            "**/node_modules/**"
+          ],
+          "scope": "resource",
+          "description": "Glob patterns of R files that are not indexed for type definitions."
+        },
+        "sicher.rPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "description": "Path to Rscript, used only by \"sicher: Generate Type from R Expression\". Leave empty to use r.rpath.* of the R extension, the PATH, or the usual install locations."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "sicher.enableWorkspace",
+        "title": "Enable sicher Checks in This Workspace",
+        "category": "sicher"
+      },
+      {
+        "command": "sicher.disableWorkspace",
+        "title": "Disable sicher Checks in This Workspace",
+        "category": "sicher"
+      },
+      {
+        "command": "sicher.annotateFile",
+        "title": "Add Types to All Untyped Variables in File",
+        "category": "sicher"
+      },
+      {
+        "command": "sicher.generateType",
+        "title": "Generate Type from R Expression…",
+        "category": "sicher"
+      },
+      {
+        "command": "sicher.showCoverage",
+        "title": "Show Type Coverage",
+        "category": "sicher"
+      },
+      {
+        "command": "sicher.menu",
+        "title": "sicher Menu",
+        "category": "sicher"
+      },
+      {
+        "command": "sicher.reindex",
+        "title": "Re-index Type Definitions",
+        "category": "sicher"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "sicher.annotateFile",
+          "when": "editorLangId == r"
+        },
+        {
+          "command": "sicher.generateType",
+          "when": "editorLangId == r && isWorkspaceTrusted"
+        },
+        {
+          "command": "sicher.menu",
+          "when": "false"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "sicher.generateType",
+          "when": "editorLangId == r && editorHasSelection && isWorkspaceTrusted && sicher.active",
+          "group": "1_modification@90"
+        }
+      ]
+    },
+    "snippets": [
+      {
+        "language": "r",
+        "path": "./snippets/sicher.json"
+      }
+    ],
+    "semanticTokenTypes": [
+      {
+        "id": "sicherType",
+        "superType": "type",
+        "description": "A sicher type (Integer, String, a create_list_type() schema, ...)"
+      },
+      {
+        "id": "sicherOperator",
+        "superType": "keyword",
+        "description": "The sicher annotation operators %:% and %<-%"
+      }
+    ],
+    "semanticTokenModifiers": [
+      {
+        "id": "typed",
+        "description": "A variable, parameter or function with a sicher type"
+      }
+    ],
+    "semanticTokenScopes": [
+      {
+        "language": "r",
+        "scopes": {
+          "sicherType": [
+            "entity.name.type.sicher.r"
+          ],
+          "sicherType.defaultLibrary": [
+            "support.type.sicher.r"
+          ],
+          "sicherOperator": [
+            "keyword.operator.sicher.r"
+          ],
+          "variable.typed": [
+            "variable.other.typed.sicher.r"
+          ],
+          "variable.typed.readonly": [
+            "variable.other.constant.sicher.r"
+          ],
+          "parameter.typed": [
+            "variable.parameter.typed.sicher.r"
+          ],
+          "function.typed": [
+            "entity.name.function.typed.sicher.r"
+          ]
+        }
+      }
+    ]
+  },
+  "scripts": {
+    "vscode:prepublish": "node esbuild.mjs --production",
+    "compile": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "tsc --noEmit -p .",
+    "test:unit": "node esbuild.mjs --tests && node --test out/unit/*.test.js",
+    "test:integration": "node esbuild.mjs && node esbuild.mjs --tests && node out/integration/runTests.js",
+    "test": "npm run typecheck && npm run test:unit && npm run test:integration",
+    "package": "vsce package --no-dependencies",
+    "publish:vsce": "vsce publish --no-dependencies",
+    "publish:ovsx": "ovsx publish --no-dependencies",
+    "icon": "node scripts/render-icon.mjs && node scripts/render-icon.mjs 1024",
+    "screenshots": "npm run compile && node scripts/screenshots.mjs"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^20.17.0",
+    "@types/vscode": "1.93.0",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "mocha": "^11.1.0",
+    "ovsx": "^1.5.0",
+    "playwright-core": "^1.65.2",
+    "typescript": "^5.8.3"
+  }
+}

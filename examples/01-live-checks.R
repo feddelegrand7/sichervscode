@@ -1,0 +1,14 @@
+library(sicher)
+
+# Errors appear as you type, worded exactly like sicher's own.
+
+ada %:% User %<-% list(id = 1L, nmae = "Ada", status = "actve")
+
+grace %:% User %<-% list(id = 2L, name = "Grace", status = "active")
+grace$status <- "archived"
+grace$email <- 42
+
+max_retries %:% Readonly(Integer) %<-% 3L
+max_retries <- 5L
+
+shape %:% Shape %<-% list(kind = "square", radius = 3)

@@ -1,0 +1,8 @@
+Package: demo
+Title: Demo Package for the sicher Extension
+Version: 0.0.1
+Description: Types in one file, used in another.
+License: MIT
+Encoding: UTF-8
+Imports:
+    sicher (>= 0.3.0)
