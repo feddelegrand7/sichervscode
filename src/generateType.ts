@@ -6,6 +6,7 @@
 import * as vscode from 'vscode';
 import * as cp from 'child_process';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import { findRscript } from './rscript';
 
@@ -60,6 +61,9 @@ export async function generateType(context: vscode.ExtensionContext, log: vscode
   const script = context.asAbsolutePath(path.join('r', 'infer.R'));
 
   log.info(`Generating type ${name} from \`${expression}\` with ${rscript.path} in ${cwd ?? '(no folder)'}`);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sicher-'));
+  const exprFile = path.join(tmp, 'expression.R');
+  fs.writeFileSync(exprFile, expression + '\n');
   const result = await vscode.window.withProgress(
     { location: vscode.ProgressLocation.Notification, title: `Evaluating ${expression.length > 40 ? expression.slice(0, 40) + '…' : expression} in R…`, cancellable: true },
     (_progress, token) =>
@@ -71,7 +75,7 @@ export async function generateType(context: vscode.ExtensionContext, log: vscode
             cwd,
             timeout: 120_000,
             maxBuffer: 10 * 1024 * 1024,
-            env: { ...process.env, SICHER_EXPR: expression, SICHER_STRICT: String(cfg.get<boolean>('inference.strict', false)), SICHER_PKG: String(isPackage) },
+            env: { ...process.env, SICHER_EXPR_FILE: exprFile, SICHER_STRICT: String(cfg.get<boolean>('inference.strict', false)), SICHER_PKG: String(isPackage) },
           },
           (err, stdout, stderr) => {
             const m = /<<<SICHER>>>\n([\s\S]*?)\n<<<END>>>/.exec(stdout);
@@ -82,6 +86,7 @@ export async function generateType(context: vscode.ExtensionContext, log: vscode
         token.onCancellationRequested(() => child.kill());
       }),
   );
+  fs.rmSync(tmp, { recursive: true, force: true });
   if (!result.code) {
     log.error(result.error ?? '');
     const lines = (result.error ?? '').split('\n').filter((l) => l.trim());

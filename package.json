@@ -1,6 +1,6 @@
 {
   "name": "sicher-vscode",
-  "displayName": "sicher — Types for R",
+  "displayName": "sicher: Types for R",
   "description": "Type checking for R as you type: live errors, hovers, completions, quick fixes and type generation for the sicher type system.",
   "version": "0.1.0",
   "publisher": "feddelegrand7",
@@ -29,19 +29,6 @@
     "Programming Languages",
     "Linters",
     "Snippets"
-  ],
-  "keywords": [
-    "R",
-    "rstats",
-    "sicher",
-    "types",
-    "type checking",
-    "type system",
-    "static analysis",
-    "linter",
-    "typed functions",
-    "data validation",
-    "schema"
   ],
   "main": "./dist/extension.js",
   "activationEvents": [

@@ -353,7 +353,7 @@ class Analyzer {
     try {
       const rhs = unparen(stmt.right);
       if (rhs.kind === 'function') return undefined;
-      const t = new TypeEvaluator(this.host(this.fileScope, ROOT_CONTEXT, false)).eval(rhs, false);
+      const t = new TypeEvaluator(this.host(this.fileScope, ROOT_CONTEXT, false)).evaluate(rhs, false);
       const labelled = t ? this.label(t, name, stmt.left) : undefined;
       this.hoistedTypes.set(name, labelled ?? null);
       return labelled;
@@ -425,7 +425,7 @@ class Analyzer {
         return undefined;
       },
       brandOf: (typeNode) => {
-        const t = new TypeEvaluator(this.host(scope, ROOT_CONTEXT, false)).eval(typeNode, false);
+        const t = new TypeEvaluator(this.host(scope, ROOT_CONTEXT, false)).evaluate(typeNode, false);
         return t?.k === 'brand' ? t.brand : undefined;
       },
     };
@@ -457,7 +457,7 @@ class Analyzer {
   }
 
   private evalType(node: Node, scope: Scope, ctx: Context, typePosition = true): SType | undefined {
-    const t = new TypeEvaluator(this.host(scope, ctx, true)).eval(node, typePosition);
+    const t = new TypeEvaluator(this.host(scope, ctx, true)).evaluate(node, typePosition);
     // Function literals inside type expressions (Refine predicates, Check rules) are code too.
     walk(node, (n) => {
       if (n.kind === 'function') {
@@ -714,7 +714,7 @@ class Analyzer {
     }
 
     // name <- <type expression>
-    const asType = new TypeEvaluator(this.host(scope, ctx, false)).eval(rhs, false);
+    const asType = new TypeEvaluator(this.host(scope, ctx, false)).evaluate(rhs, false);
     if (asType) {
       const type = this.label(this.evalType(rhs, scope, ctx, false) ?? asType, name, target);
       const binding: Binding = { kind: 'type', name, span: { start: target.start, end: target.end }, type, file: this.opts.file };
@@ -844,7 +844,7 @@ class Analyzer {
       ...host,
       resolve: (name, span) => (params.has(name) ? { kind: 'type', type: UNKNOWN } : host.resolve(name, span)),
     };
-    const t = new TypeEvaluator(probeHost).eval(r, false);
+    const t = new TypeEvaluator(probeHost).evaluate(r, false);
     return !!t;
   }
 
@@ -858,7 +858,7 @@ class Analyzer {
       ...host,
       resolve: (name, span) => (bound.has(name) ? { kind: 'type', type: bound.get(name)! } : host.resolve(name, span)),
     };
-    return new TypeEvaluator(h, depth).eval(result, true);
+    return new TypeEvaluator(h, depth).evaluate(result, true);
   }
 
   /** typed_function(fn, params = list(...), .return = T): checks the definition, returns its signature. */

@@ -12,7 +12,7 @@ const common = {
   target: 'node20',
   format: 'cjs',
   sourcemap: !production,
-  minify: production,
+  minify: false,
   external: ['vscode'],
   logLevel: 'warning',
 };

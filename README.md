@@ -2,7 +2,7 @@
   <img src="media/icon.png" width="128" alt="sicher logo: a kangaroo holding a shield with an R">
 </p>
 
-<h1 align="center">sicher — Types for R</h1>
+<h1 align="center">sicher: Types for R</h1>
 
 <p align="center">
   Type errors in your R code <b>as you type</b>, worded exactly like <a href="https://github.com/feddelegrand7/sicher">sicher</a>'s own.

@@ -106,7 +106,7 @@ export class TypeEvaluator {
    * unknown is reported and becomes an unknown type. Otherwise ("probe")
    * the result is undefined when `node` does not look like a type at all.
    */
-  eval(node: Node, typePosition: boolean): SType | undefined {
+  evaluate(node: Node, typePosition: boolean): SType | undefined {
     if (this.depth > MAX_DEPTH) return typePosition ? UNKNOWN : undefined;
     const n = unparen(node);
     switch (n.kind) {
@@ -125,9 +125,9 @@ export class TypeEvaluator {
       case 'binary': {
         if (n.op === '|' || n.op === '&') {
           // In a probe both sides must be types: `a | b` is usually a logical or.
-          const l = this.eval(n.left, typePosition);
+          const l = this.evaluate(n.left, typePosition);
           if (!l) return undefined;
-          const r = this.eval(n.right, typePosition);
+          const r = this.evaluate(n.right, typePosition);
           if (!r) return undefined;
           return n.op === '|' ? union(l, r) : intersect(l, r);
         }
@@ -135,7 +135,7 @@ export class TypeEvaluator {
       }
       case 'index': {
         if (n.double || n.args.length !== 1) return typePosition ? UNKNOWN : undefined;
-        const base = this.eval(n.obj, typePosition);
+        const base = this.evaluate(n.obj, typePosition);
         if (!base) return undefined;
         const size = numberOf(n.args[0].value);
         if (size === undefined) return typePosition ? { k: 'unknown', text: `${base.meta?.label ?? 'type'}[n]` } : undefined;
@@ -154,7 +154,7 @@ export class TypeEvaluator {
       this.host.report?.(at, 'constructor', 'error', `${what} needs a type, e.g. ${what.replace(/\(\)$/, '')}(Numeric)`);
       return UNKNOWN;
     }
-    return this.eval(node, true) ?? UNKNOWN;
+    return this.evaluate(node, true) ?? UNKNOWN;
   }
 
   private ident(n: NodeOf<'ident'>, typePosition: boolean): SType | undefined {
@@ -194,7 +194,7 @@ export class TypeEvaluator {
     if (!ns) {
       const r = this.host.resolve(name, n.fn);
       if (r?.kind === 'factory') {
-        const args = unnamed(n).map((a) => this.eval(a.value!, true) ?? UNKNOWN);
+        const args = unnamed(n).map((a) => this.evaluate(a.value!, true) ?? UNKNOWN);
         const t = r.instantiate(args, this.depth + 1);
         this.host.onTypeRef?.(n.fn, name, t, false);
         return t ?? (typePosition ? UNKNOWN : undefined);
@@ -281,7 +281,7 @@ export class TypeEvaluator {
         return { k: 'default', of, valueText, value: lit ?? null };
       }
       case 'Pipe': {
-        const steps = unnamed(n).map((a) => this.eval(a.value!, true) ?? UNKNOWN);
+        const steps = unnamed(n).map((a) => this.evaluate(a.value!, true) ?? UNKNOWN);
         return steps.length ? { k: 'pipe', steps } : UNKNOWN;
       }
       case 'Enum': {
@@ -304,7 +304,7 @@ export class TypeEvaluator {
       }
       case 'MatrixOf': {
         const typeNode = arg('type', 0);
-        const of = typeNode ? (this.eval(typeNode, true) ?? UNKNOWN) : builtin('Any');
+        const of = typeNode ? (this.evaluate(typeNode, true) ?? UNKNOWN) : builtin('Any');
         return { k: 'matrix', of, nrow: numberOf(arg('nrow', 1)), ncol: numberOf(arg('ncol', 2)) };
       }
       case 'InstanceOf': {
@@ -316,7 +316,7 @@ export class TypeEvaluator {
         return methods ? { k: 'hasMethods', methods } : UNKNOWN;
       }
       case 'Tuple':
-        return { k: 'tuple', items: unnamed(n).map((a) => this.eval(a.value!, true) ?? UNKNOWN) };
+        return { k: 'tuple', items: unnamed(n).map((a) => this.evaluate(a.value!, true) ?? UNKNOWN) };
       case 'Record': {
         // Record(values) means Record(String, values).
         if (!arg('values', 1)) return { k: 'record', key: builtin('String'), value: this.sub(arg('keys', 0), what, n) };
@@ -328,7 +328,7 @@ export class TypeEvaluator {
         const members = n.args.filter((a) => a.name !== 'key' && a.value && a !== argument(n, 'key', 0));
         const cases: { tag: string; type: SType }[] = [];
         for (const a of members) {
-          const type = this.eval(a.value!, true) ?? UNKNOWN;
+          const type = this.evaluate(a.value!, true) ?? UNKNOWN;
           if (a.name !== undefined) {
             cases.push({ tag: a.name, type });
             continue;
@@ -358,7 +358,7 @@ export class TypeEvaluator {
             resolving = true;
             try {
               const body = resultExpression(fn.body);
-              cached = body ? new TypeEvaluator({ ...host, report: undefined, onTypeRef: undefined }, depth + 1).eval(body, false) : undefined;
+              cached = body ? new TypeEvaluator({ ...host, report: undefined, onTypeRef: undefined }, depth + 1).evaluate(body, false) : undefined;
             } finally {
               resolving = false;
             }
@@ -375,7 +375,7 @@ export class TypeEvaluator {
         const paramsNode = arg('params', 0);
         const params = paramsNode ? this.fields(paramsNode, 'FunctionOf()') : [];
         const retNode = arg('.return', 1);
-        const ret = retNode && !(retNode.kind === 'const' && retNode.value === 'NULL') ? (this.eval(retNode, true) ?? UNKNOWN) : undefined;
+        const ret = retNode && !(retNode.kind === 'const' && retNode.value === 'NULL') ? (this.evaluate(retNode, true) ?? UNKNOWN) : undefined;
         return { k: 'functionOf', params: params ?? [], ret };
       }
       case 'Alias':
@@ -463,7 +463,7 @@ export class TypeEvaluator {
         this.host.report?.(a, 'constructor', 'error', `Every field in ${owner} needs a name: list(name = Type)`);
         continue;
       }
-      const type = this.eval(a.value, true) ?? UNKNOWN;
+      const type = this.evaluate(a.value, true) ?? UNKNOWN;
       // Alias(type, "externalName") on the field, else the type's naming convention.
       const v = unparen(a.value);
       const explicit = v.kind === 'call' && callName(v) === 'Alias' ? litOf(argument(v, 'alias', 1)?.value) : undefined;

@@ -1,13 +1,13 @@
 # Evaluates an R expression and prints a sicher type describing its value.
 #
 # Input (environment variables):
-#   SICHER_EXPR    the expression
+#   SICHER_EXPR_FILE  a file holding the expression, written by the extension
 #   SICHER_STRICT  "true" for exact types (Scalar(), fixed lengths)
 #   SICHER_PKG     "true" to load the package in the working directory first
 # Output: the type's R code between <<<SICHER>>> and <<<END>>> on stdout.
 
 local({
-  expr <- Sys.getenv("SICHER_EXPR")
+  expr_file <- Sys.getenv("SICHER_EXPR_FILE")
   strict <- identical(Sys.getenv("SICHER_STRICT"), "true")
 
   if (identical(Sys.getenv("SICHER_PKG"), "true") && requireNamespace("pkgload", quietly = TRUE)) {
@@ -16,7 +16,8 @@ local({
     suppressPackageStartupMessages(library(sicher))
   }
 
-  value <- eval(parse(text = expr, keep.source = FALSE), envir = globalenv())
+  # source() returns the value of the file's last expression.
+  value <- source(expr_file, local = globalenv(), keep.source = FALSE)$value
 
   syntactic <- function(nm) {
     if (make.names(nm) == nm) nm else paste0("`", gsub("`", "\\\\`", nm), "`")
