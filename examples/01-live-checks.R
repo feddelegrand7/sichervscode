@@ -1,6 +1,6 @@
 library(sicher)
 
-# Errors appear as you type, worded exactly like sicher's own.
+# Errors appear as you type, worded exactly like sicher's own. User and Shape are defined in types.R.
 
 ada %:% User %<-% list(id = 1L, nmae = "Ada", status = "actve")
 

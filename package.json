@@ -2,7 +2,7 @@
   "name": "sicher-vscode",
   "displayName": "sicher: Types for R",
   "description": "Type checking for R code.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "feddelegrand7",
   "author": {
     "name": "Mohamed El Fodil Ihaddaden"
@@ -264,7 +264,8 @@
     "publish:vsce": "vsce publish --no-dependencies",
     "publish:ovsx": "ovsx publish --no-dependencies",
     "icon": "node scripts/render-icon.mjs && node scripts/render-icon.mjs 1024",
-    "screenshots": "npm run compile && node scripts/screenshots.mjs"
+    "screenshots": "npm run compile && node scripts/screenshots.mjs",
+    "recordings": "npm run compile && node scripts/recordings.mjs"
   },
   "devDependencies": {
     "@types/mocha": "^10.0.10",
@@ -273,9 +274,11 @@
     "@vscode/test-electron": "^3.1.0",
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
+    "gifenc": "^1.0.3",
     "mocha": "^11.1.0",
     "ovsx": "^1.5.0",
     "playwright-core": "^1.65.2",
+    "pngjs": "^7.0.0",
     "typescript": "^5.8.3"
   }
 }

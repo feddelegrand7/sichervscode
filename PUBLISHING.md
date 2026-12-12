@@ -6,7 +6,7 @@ The extension ID is `feddelegrand7.sicher-vscode`: publisher `feddelegrand7`, na
 
 1. Bump `version` in `package.json` and add a section to `CHANGELOG.md`.
 2. `npm test`: typecheck, unit tests, and the extension in a real VS Code.
-3. If the UI changed, run `npm run screenshots` and check `images/`.
+3. If the UI changed, run `npm run recordings` and check the GIFs in `images/`.
 4. `npm run package` builds `sicher-vscode-<version>.vsix`. Install it with
    `code --install-extension sicher-vscode-<version>.vsix` and try it once.
 5. Commit and push. The README's images are served from GitHub (`vsce` rewrites `images/…` to

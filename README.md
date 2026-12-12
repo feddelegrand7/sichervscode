@@ -12,7 +12,7 @@
 
 [sicher](https://github.com/feddelegrand7/sicher) is a runtime type system for R: `x %:% Integer %<-% 5L` declares a typed variable, and sicher stops any value of the wrong type when the code runs. This extension brings those checks into the editor. It reads your code, knows your types (even ones defined in another file), and shows what sicher would reject before you ever run it. It also nudges untyped code towards types.
 
-![Live type errors in the editor and the Problems panel](images/live-checks.png)
+![Typing a declaration with two typos: the errors appear live and quick fixes correct them](images/live-checks.gif)
 
 ## Quick start
 
@@ -22,7 +22,7 @@
 
 That's it: no R session, no configuration. The status bar shows how much of the file is typed (**🛡 85% typed**). Click it for the extension's menu.
 
-Want to try it first? The [`examples/`](https://github.com/feddelegrand7/sichervscode/tree/main/examples) folder of this repository has one small file per feature. Open the folder in VS Code and every screenshot below is reproducible.
+Want to try it first? The [`examples/`](https://github.com/feddelegrand7/sichervscode/tree/main/examples) folder of this repository has one small file per feature, with the types they share in `types.R`. Open the folder in VS Code to try what the recordings below show.
 
 ## Features
 
@@ -54,33 +54,29 @@ Code that is *meant* to fail stays quiet: inside `expect_error()`, `try()`, `try
 
 Hover any variable, field, parameter or typed function to see its type. Typed functions show their signature right in the code.
 
-![Hover on a typed function, with inlay hints for parameter and return types](images/hover.png)
+![Hovering a typed function and a typed variable, with inlay hints for parameter and return types](images/hover.gif)
 
 ### Completion
 
-Types after `%:%` and wherever a type is expected (`params = list(…)`, `.return =`, `Optional(…)`, …), with your own types first:
+Types after `%:%` and wherever a type is expected (`params = list(…)`, `.return =`, `Optional(…)`, …), with your own types first, and fields after `x$`, with their types:
 
-![Type completion after %:%](images/completion-types.png)
-
-Fields after `x$`, with their types:
-
-![Field completion after x$](images/completion-fields.png)
+![Completing a type after %:%, then a field after x$](images/completion.gif)
 
 ### Signature help for typed functions
 
-![Signature help for a typed function](images/signature-help.png)
+![Signature help while typing a call, then the error for an argument of the wrong type](images/signature-help.gif)
 
 ### Exhaustive `match_type()`
 
-A `match_type()` that forgets a case of an `Enum()`, `Literal()`, union or `DiscriminatedUnion()` is flagged, and completion offers the missing handlers:
+A `match_type()` that forgets a case of an `Enum()`, `Literal()`, union or `DiscriminatedUnion()` is flagged. A quick fix adds the missing handlers, and completion offers them too:
 
-![Completion of a missing match_type() handler](images/match-type.png)
+![A quick fix adds the missing match_type() handler](images/match-type.gif)
 
 ### Add types to untyped code
 
 Untyped variables and functions get a gentle suggestion, an inlay hint with the inferred type, and a quick fix that writes the annotation. **sicher: Add Types to All Untyped Variables in File** does the whole file at once.
 
-![Quick fix that annotates an untyped variable](images/quick-fix.png)
+![Quick fixes annotate one untyped variable, then the rest of the file](images/quick-fix.gif)
 
 Too chatty? Set `sicher.untypedCode` to `hint` or `off`, or put `# sicher: relaxed` at the top of a file. Want to be strict? `# sicher: strict` turns the suggestions into warnings.
 
@@ -88,7 +84,7 @@ Too chatty? Set `sicher.untypedCode` to `hint` or `off`, or put `# sicher: relax
 
 Select an expression such as `read.csv("orders.csv")` or `jsonlite::fromJSON("response.json")`, right-click and choose **sicher: Generate Type from R Expression…**. R evaluates it (loading your package first when the workspace is one) and the extension writes a type that describes the value. When the expression is the value of an assignment, the variable is annotated with the new type too.
 
-![A data frame type generated from data.frame(...)](images/generate-type.png)
+![Generating a data frame type from data.frame(...)](images/generate-type.gif)
 
 This is the only feature that runs R, and it runs only when you ask, in trusted workspaces.
 
@@ -148,7 +144,7 @@ Found a false positive? Please [open an issue](https://github.com/feddelegrand7/
 npm install
 npm run compile          # bundle to dist/
 npm test                 # typecheck, unit tests, and the extension in a real VS Code
-npm run screenshots      # retake the screenshots above from examples/
+npm run recordings       # record the animations above again (generate-type needs R and sicher)
 npm run package          # build sicher-vscode-<version>.vsix
 ```
 

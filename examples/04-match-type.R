@@ -1,6 +1,6 @@
 library(sicher)
 
-# match_type() must handle every case of the type.
+# match_type() must handle every case of the type. Status and Shape are defined in types.R.
 
 label <- match_type(Status,
   active = function(x) "Running",

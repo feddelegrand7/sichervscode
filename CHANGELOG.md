@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1
+
+- The README shows each feature as a short recording instead of a static image
+- The examples say where the types they share are defined
+
 ## 0.1.0
 
 First release.
