@@ -343,6 +343,10 @@ function topLevelNames(text: string): Set<string> {
       if (ann.kind === 'binary' && ann.op === '%:%' && ann.left.kind === 'ident') names.add(ann.left.name);
       continue;
     }
+    if (s.kind === 'binary' && s.op === '%:%') {
+      if (s.left.kind === 'ident') names.add(s.left.name);
+      continue;
+    }
     if (s.kind === 'binary' && (s.op === '<-' || s.op === '=' || s.op === '<<-')) {
       s = unparen(s.left);
       if (s.kind === 'ident') names.add(s.name);

@@ -36,8 +36,10 @@ export type DiagnosticCode =
   | 'readonly'
   | 'unknown-type'
   | 'annotation-assign'
-  | 'annotation-incomplete'
+  | 'annotation-target'
+  | 'annotation-parens'
   | 'missing-annotation'
+  | 'no-value'
   | 'unknown-param'
   | 'untyped-variable'
   | 'untyped-function'
@@ -68,7 +70,16 @@ export interface SemanticToken {
 export type Binding =
   | { kind: 'type'; name: string; span: Span; type: SType; file?: string }
   | { kind: 'factory'; name: string; span: Span; fn: NodeOf<'function'>; instantiate(args: SType[], depth: number): SType | undefined; file?: string }
-  | { kind: 'typedVar'; name: string; span: Span; type: SType; readonly: boolean; file?: string }
+  | {
+      kind: 'typedVar';
+      name: string;
+      span: Span;
+      type: SType;
+      readonly: boolean;
+      /** Declared with a bare `x %:% Type`: it has no value yet ('yes'), or may have none ('maybe'). */
+      unset?: 'yes' | 'maybe';
+      file?: string;
+    }
   | { kind: 'typedFn'; name: string; span: Span; sig: Signature; file?: string }
   | { kind: 'param'; name: string; span: Span; type?: SType; file?: string }
   | { kind: 'value'; name: string; span: Span; shape?: Shape; file?: string }
@@ -488,6 +499,7 @@ class Analyzer {
       case 'call':
         return this.visitCall(node, scope, ctx);
       case 'ident':
+        this.checkHasValue(node, node.name, scope, ctx);
         return this.visitIdent(node, scope);
       case 'dollar':
         return this.visitDollar(node, scope, ctx);
@@ -572,17 +584,9 @@ class Analyzer {
   private visitBinary(n: NodeOf<'binary'>, scope: Scope, ctx: Context, statement: boolean): void {
     if (n.op === '%<-%') return this.visitDeclaration(n, scope, ctx);
     if (n.op === '%:%') {
-      // An annotation without a value.
-      this.token(n.opSpan, 'sicherOperator');
-      const t = this.evalType(n.right, scope, ctx);
-      if (statement) {
-        const name = this.src(n.left);
-        this.report(ctx, n, 'annotation-incomplete', 'warning', `'${name} %:% ${t ? typeName(t) : '…'}' declares nothing: assign a value with ${name} %:% ${this.src(n.right)} %<-% value`, [
-          { title: `Add ' %<-% NULL'`, edits: [{ span: { start: n.end, end: n.end }, text: ' %<-% NULL' }] },
-        ]);
-      }
-      return;
+      return this.visitBareDeclaration(n, scope, ctx, statement);
     }
+    if ((n.op === '|' || n.op === '&') && this.visitUnparenthesizedType(n, scope, ctx)) return;
     if (ASSIGN_OPS.has(n.op)) return this.visitAssignment(n, scope, ctx);
     this.visit(n.left, scope, ctx);
     this.visit(n.right, scope, ctx);
@@ -617,8 +621,43 @@ class Analyzer {
     this.reportIssues(ctx, checkValue(shape, type, name));
 
     // FunctionOf(): the function is wrapped with typed_function(); check its signature like one.
+    this.declareVariable(name, target, n, type, undefined, scope);
+  }
+
+  /** `name %:% Type` on its own: later `name <- value` assignments are checked. */
+  private visitBareDeclaration(n: NodeOf<'binary'>, scope: Scope, ctx: Context, statement: boolean): void {
+    this.token(n.opSpan, 'sicherOperator');
+    const type = this.evalType(n.right, scope, ctx) ?? UNKNOWN;
+    const target = unparen(n.left);
+    if (target.kind !== 'ident') {
+      this.visit(target, scope, ctx);
+      // Other packages have a %:% too: foreach(...) %:% foreach(...) %do% ...
+      if (statement && target.kind !== 'call') {
+        this.report(ctx, n.left, 'annotation-target', 'error', `%:% expects a variable name on its left, e.g. x %:% Integer; got ${this.src(n.left)}`);
+      }
+      return;
+    }
+    // Expected to fail, or sicher.mode is "off": nothing is declared.
+    if (ctx.expectingError) return;
+
+    const name = target.name;
+    const existing = scope.vars.get(name);
     const readonly = type.k === 'readonly';
-    const binding: Binding = { kind: 'typedVar', name, span: { start: target.start, end: target.end }, type, readonly, file: this.opts.file };
+    let unset: 'yes' | 'maybe' | undefined;
+    if (!existing) unset = ctx.conditional ? 'maybe' : 'yes';
+    else if (existing.kind === 'typedVar') {
+      // Declaring a readonly variable again allows one new assignment.
+      unset = existing.unset ?? (existing.readonly && readonly ? 'maybe' : undefined);
+    } else if (scope.unsettled.has(name)) unset = 'maybe';
+
+    // An existing value is checked and kept.
+    if (existing && !unset) this.reportIssues(ctx, checkValue(shapeOf(target, this.shapeEnv(scope)), type, name));
+    this.declareVariable(name, target, n, type, unset, scope);
+  }
+
+  private declareVariable(name: string, target: Span, n: Span, type: SType, unset: 'yes' | 'maybe' | undefined, scope: Scope): void {
+    const readonly = type.k === 'readonly';
+    const binding: Binding = { kind: 'typedVar', name, span: { start: target.start, end: target.end }, type, readonly, unset, file: this.opts.file };
     scope.vars.set(name, binding);
     scope.unsettled.delete(name);
     this.coverage.typedVariables++;
@@ -633,6 +672,41 @@ class Analyzer {
         nameSpan: { start: target.start, end: target.end },
       });
     }
+  }
+
+  /** `x %:% A | B` means `(x %:% A) | B`, which is an error: the union needs parentheses. */
+  private visitUnparenthesizedType(n: NodeOf<'binary'>, scope: Scope, ctx: Context): boolean {
+    let left: Node = n.left;
+    while (left.kind === 'binary' && (left.op === '|' || left.op === '&')) left = left.left;
+    if (left.kind !== 'binary' || left.op !== '%:%' || left.left.kind !== 'ident') return false;
+    // In `x %:% A | B %<-% value` the type ends before %<-%.
+    const last = n.right.kind === 'binary' && n.right.op === '%<-%' ? n.right : undefined;
+    const type: Span = { start: left.right.start, end: last ? last.left.end : n.right.end };
+    this.token(left.opSpan, 'sicherOperator');
+    this.evalType(left.right, scope, ctx);
+    if (last) {
+      this.token(last.opSpan, 'sicherOperator');
+      this.evalType(last.left, scope, ctx);
+      this.visit(last.right, scope, ctx);
+    } else this.evalType(n.right, scope, ctx);
+    this.report(ctx, type, 'annotation-parens', 'error', `Put the type in parentheses: ${left.left.name} %:% (${this.src(type)})`, [
+      {
+        title: 'Add parentheses',
+        edits: [
+          { span: { start: type.start, end: type.start }, text: '(' },
+          { span: { start: type.end, end: type.end }, text: ')' },
+        ],
+        preferred: true,
+      },
+    ]);
+    return true;
+  }
+
+  /** Reading a variable declared with a bare `x %:% Type` before its first assignment is an error in sicher. */
+  private checkHasValue(span: Span, name: string, scope: Scope, ctx: Context): void {
+    const b = scope.vars.get(name);
+    if (b?.kind !== 'typedVar' || b.unset !== 'yes' || ctx.conditional) return;
+    this.report(ctx, span, 'no-value', 'warning', `Variable '${name}' is declared (${typeName(b.type)}) but has no value yet. Assign one first, e.g. ${name} <- value.`);
   }
 
   private visitAssignment(n: NodeOf<'binary'>, scope: Scope, ctx: Context): void {
@@ -666,11 +740,13 @@ class Analyzer {
       this.visit(n.right, scope, ctx);
       this.useToken(target, existing, false);
       this.refs.push({ span: target, kind: 'binding', binding: existing, decl: false });
-      if (existing.readonly) {
+      if (existing.readonly && !existing.unset) {
         this.report(ctx, target, 'readonly', 'error', `Cannot reassign readonly variable '${name}'. Remove Readonly() from the type declaration if mutation is needed.`);
         return;
       }
       this.reportIssues(ctx, checkValue(shapeOf(n.right, this.shapeEnv(scope)), existing.type, name));
+      // The first value of a variable declared with a bare `x %:% Type`.
+      if (existing.unset) existing.unset = ctx.conditional || into !== scope ? 'maybe' : undefined;
       return;
     }
 
@@ -761,7 +837,8 @@ class Analyzer {
     }
     if (b.kind !== 'typedVar' || scope.vars.get(base.name) !== b) return;
     this.refs.push({ span: base, kind: 'binding', binding: b, decl: false });
-    if (b.readonly) {
+    this.checkHasValue(base, base.name, scope, ctx);
+    if (b.readonly && !b.unset) {
       this.report(ctx, base, 'readonly', 'error', `Cannot reassign readonly variable '${base.name}'. Remove Readonly() from the type declaration if mutation is needed.`);
       return;
     }

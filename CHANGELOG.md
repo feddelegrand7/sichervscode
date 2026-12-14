@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `x %:% Type` on its own declares a variable, as in sicher 0.3.0: later `x <- value` assignments are checked, `Readonly()` variables accept one assignment, and an existing value is checked. It is no longer reported as an incomplete annotation
+- Warns when a declared variable is read before it has a value
+- Reports `x %:% A | B` without parentheses, with a quick fix
+- New `declare` snippet
+
 ## 0.1.1
 
 - The README shows each feature as a short recording instead of a static image

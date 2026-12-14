@@ -11,4 +11,8 @@ grace$email <- 42
 max_retries %:% Readonly(Integer) %<-% 3L
 max_retries <- 5L
 
+# Declare the type first, assign later.
+count %:% Integer
+count <- "many"
+
 shape %:% Shape %<-% list(kind = "square", radius = 3)

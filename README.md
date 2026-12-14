@@ -39,14 +39,22 @@ ada %:% User %<-% list(id = 1L, nmae = "Ada", status = "actve")
 #> Type error in 'ada$status': Expected enum["active", "paused"], got string. Did you mean "active"?
 ```
 
+Declaring a variable first and assigning it later works too:
+
+```r
+count %:% Integer
+count <- "many"
+#> Type error in 'count': Expected integer, got string
+```
+
 The extension checks:
-- typed declarations `x %:% Type %<-% value`, and every later reassignment: `x <- …`, `x$field <- …`, `x[i] <- …`
-- `Readonly()` variables that are reassigned
+- typed declarations `x %:% Type %<-% value`, or `x %:% Type` on its own (sicher 0.3.0 or later), and every later reassignment: `x <- …`, `x$field <- …`, `x[i] <- …`
+- `Readonly()` variables that are reassigned, and declared variables that are read before they have a value
 - calls to `typed_function()`s: argument types, defaults, literal return values
 - list, data frame, `Record()` and `DiscriminatedUnion()` types: missing, mistyped and unexpected fields, `Optional()`, `Default()`, `Alias()`
 - `x$typo` on a typed list (always `NULL` in R)
 - unknown type names (`Strng` → *Did you mean 'String'?*) and invalid constructor arguments (`Between(5, 1)`)
-- common slips: `x %:% Type <- value` (should be `%<-%`), and `params` that name no parameter, which sicher would silently never check
+- common slips: `x %:% Type <- value` (should be `%<-%`), `x %:% A | B` without parentheses, and `params` that name no parameter, which sicher would silently never check
 
 Code that is *meant* to fail stays quiet: inside `expect_error()`, `try()`, `tryCatch()` and `is_type()`, after `options(sicher.mode = "off")`, and after `untype(x)`.
 
@@ -93,7 +101,7 @@ This is the only feature that runs R, and it runs only when you ask, in trusted 
 - **Semantic highlighting** of type names, `%:%` / `%<-%`, typed variables (readonly ones as constants), typed parameters and functions
 - **Go to Definition** from `x$field` to the field's declaration; **Go to Symbol in Workspace** (Ctrl+T / Cmd+T) lists every type, typed function and typed variable
 - **sicher: Show Type Coverage** ranks the files of the workspace, least typed first
-- **Snippets**: `typed`, `readonly`, `tfn`, `listtype`, `dftype`, `enum`, `union`, `match_type`, `check_type`
+- **Snippets**: `typed`, `declare`, `readonly`, `tfn`, `listtype`, `dftype`, `enum`, `union`, `match_type`, `check_type`
 - **Types across files**: a type defined in `R/types.R` is known in `R/users.R` and in your tests, and editing it re-checks every file that uses it
 
 ## Which files are checked

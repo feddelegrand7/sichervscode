@@ -118,7 +118,7 @@ export const CATALOG: CatalogEntry[] = [
   c('type_of', 'type_of(x)', 'The type of a typed variable.', 'type_of(${1:x})'),
 
   // Operators
-  { name: '%:%', kind: 'operator', signature: 'name %:% type', doc: 'Annotates a variable with a type. Follow it with `%<-%` and a value: `x %:% Numeric %<-% 1`.' },
+  { name: '%:%', kind: 'operator', signature: 'name %:% type', doc: 'Declares the type of a variable. Follow it with `%<-%` and a value (`x %:% Numeric %<-% 1`), or use it on its own and assign later with `<-`.' },
   { name: '%<-%', kind: 'operator', signature: 'annotation %<-% value', doc: 'Assigns a value to an annotated variable. The value, and every later assignment, is checked against the type.' },
 
   // Functions

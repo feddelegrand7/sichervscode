@@ -9,6 +9,16 @@
     ],
     "description": "Declare a typed variable: every later assignment is checked (sicher)"
   },
+  "Typed variable without a value": {
+    "prefix": [
+      "declare"
+    ],
+    "body": [
+      "${1:name} %:% ${2|String,Numeric,Integer,Double,Bool,List,DataFrame,Date|}",
+      "$0"
+    ],
+    "description": "Declare the type of a variable and assign it later with <- (sicher >= 0.3.0)"
+  },
   "Readonly variable": {
     "prefix": [
       "readonly",

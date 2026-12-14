@@ -188,7 +188,7 @@ test('annotation mistakes', () => {
 x %:% Numeric <- 5
 y %<-% 5
 z %:% Strng %<-% "a"
-w %:% Numeric
+w$a %:% Numeric
 `);
   const d = r.diags;
   assert.deepEqual(
@@ -197,12 +197,66 @@ w %:% Numeric
       ['annotation-assign', '<-'],
       ['missing-annotation', 'y'],
       ['unknown-type', 'Strng'],
-      ['annotation-incomplete', 'w %:% Numeric'],
+      ['annotation-target', 'w$a'],
     ],
   );
   assert.match(d[2].message, /Did you mean 'String'\?/);
   assert.equal(applyFix(r.text, d[0].fixes[0]).split('\n')[2], 'x %:% Numeric %<-% 5');
   assert.equal(applyFix(r.text, d[1].fixes[0]).split('\n')[3], 'y %:% Double %<-% 5');
+});
+
+const brief = (code: string) => errors(code).map((x) => [x.code, x.at]);
+
+test('x %:% Type declares a variable that later assignments are checked against', () => {
+  const d = errors(`
+x %:% Integer
+x <- 42L
+x <- "a"
+f <- function(v) {
+  y %:% String
+  y <- 1
+}
+`);
+  assert.deepEqual(d.map((x) => x.message), ["Type error in 'x': Expected integer, got string", "Type error in 'y': Expected string, got double"]);
+  const { a } = run('x %:% Integer\nx <- 1L\n');
+  assert.deepEqual(a.symbols.map((s) => [s.name, s.kind]), [['x', 'typedVar']]);
+  assert.equal(a.coverage.typedVariables, 1);
+  assert.equal(a.coverage.untypedVariables, 0);
+});
+
+test('readonly variables declared without a value accept one assignment', () => {
+  assert.deepEqual(brief('k %:% Readonly(Double)\nk <- 3.14\nk <- 1\n'), [['readonly', 'k']]);
+  assert.deepEqual(brief('k %:% Readonly(Double)\nif (a) k <- 1 else k <- 2\n'), []);
+  assert.deepEqual(brief('k %:% Readonly(Double) %<-% 1\nk %:% Readonly(Double)\nk <- 2\nk <- 3\n').length, 1);
+  assert.deepEqual(brief('k <- 1\nk %:% Readonly(Double)\nk <- 2\n'), [['readonly', 'k']]);
+});
+
+test('declaring a variable that has a value checks the value', () => {
+  assert.deepEqual(brief('x <- "a"\nx %:% Integer\n'), [['type-mismatch', 'x']]);
+  assert.deepEqual(brief('x <- 1L\nx %:% Integer\ny <- x\n'), []);
+  assert.deepEqual(brief('f <- function(n) {\n  n %:% Integer\n  n + 1L\n}\n'), []);
+});
+
+test('reading a declared variable before it has a value', () => {
+  assert.deepEqual(brief('x %:% Integer\ny <- x + 1L\n'), [['no-value', 'x']]);
+  assert.deepEqual(brief('x %:% List\nx$a <- 1\n'), [['no-value', 'x']]);
+  assert.deepEqual(brief('x %:% Integer\nx <- 1L\ny <- x\n'), []);
+  assert.deepEqual(brief('x %:% Integer\nif (a) x <- 1L\ny <- x\n'), []);
+  assert.deepEqual(brief('x %:% Integer\nf <- function() x + 1L\nset <- function() x <<- 1L\nset()\ny <- x\n'), []);
+  assert.deepEqual(brief('x %:% Integer\ntype_of(x)\nuntype(x)\nx <- "a"\n'), []);
+});
+
+test('unions without parentheses', () => {
+  const r = run('x %:% Integer | String | Bool\ny %:% Integer | String %<-% 1L\n');
+  assert.deepEqual(r.diags.map((x) => [x.code, x.at]), [['annotation-parens', 'Integer | String | Bool'], ['annotation-parens', 'Integer | String']]);
+  assert.match(applyFix(r.text, r.diags[0].fixes[0]), /^x %:% \(Integer \| String \| Bool\)$/m);
+  assert.match(applyFix(r.text, r.diags[1].fixes[0]), /^y %:% \(Integer \| String\) %<-% 1L$/m);
+});
+
+test('declarations that declare nothing, and %:% from other packages', () => {
+  assert.deepEqual(brief('expect_error(x %:% Integer)\nx <- "a"\n'), []);
+  assert.deepEqual(brief('options(sicher.mode = "off")\nx %:% Integer\nx <- "a"\n'), []);
+  assert.deepEqual(brief('r <- foreach(i = 1:3) %:% foreach(j = 1:3) %do% { i * j }\n'), []);
 });
 
 test('match_type exhaustiveness, with a quick fix', () => {
