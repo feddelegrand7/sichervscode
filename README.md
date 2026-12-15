@@ -58,6 +58,19 @@ The extension checks:
 
 Code that is *meant* to fail stays quiet: inside `expect_error()`, `try()`, `tryCatch()` and `is_type()`, after `options(sicher.mode = "off")`, and after `untype(x)`.
 
+### Variables panel
+
+The sicher icon in the activity bar opens a tree of every variable in the open R file, typed or not: its sicher type, its value as far as the code shows it, and every line that assigns it. Lists open up into their fields, so `config$a` shows as a string inside `config`. Fields the type declares come from the type; fields a plain `List` holds are read from the value and marked *from the value*, since sicher does not check them.
+
+![The Variables view: typed and untyped variables, nested fields, a variable with a type error and its assignments](images/variables.png)
+
+- Icons flag type errors, `Readonly()` variables and variables declared without a value yet. The icon's badge counts the file's type errors.
+- Functions list their parameters and local variables; **Types** lists the types the file defines.
+- Click a row to go to its line. Moving the cursor in the editor selects the variable on that line.
+- The wand on an untyped variable adds the suggested type; right-click for **Go to Type Definition**, **Copy Type** and **Copy Path**. The filter shows typed or untyped variables only.
+
+The panel reads your code, like the rest of the extension: it runs nothing, so values that depend on data (`read.csv()`, function arguments) show as unknown.
+
 ### Hovers and inlay hints
 
 Hover any variable, field, parameter or typed function to see its type. Typed functions show their signature right in the code.
@@ -101,6 +114,7 @@ This is the only feature that runs R, and it runs only when you ask, in trusted 
 - **Semantic highlighting** of type names, `%:%` / `%<-%`, typed variables (readonly ones as constants), typed parameters and functions
 - **Go to Definition** from `x$field` to the field's declaration; **Go to Symbol in Workspace** (Ctrl+T / Cmd+T) lists every type, typed function and typed variable
 - **sicher: Show Type Coverage** ranks the files of the workspace, least typed first
+- **Variables panel** in the activity bar (see above)
 - **Snippets**: `typed`, `declare`, `readonly`, `tfn`, `listtype`, `dftype`, `enum`, `union`, `match_type`, `check_type`
 - **Types across files**: a type defined in `R/types.R` is known in `R/users.R` and in your tests, and editing it re-checks every file that uses it
 

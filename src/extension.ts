@@ -9,11 +9,13 @@ import { HoverProvider } from './providers/hover';
 import { InlayHintsProvider } from './providers/inlayHints';
 import { FieldDefinitionProvider, SignatureHelpProvider, WorkspaceSymbolProvider } from './providers/navigation';
 import { LEGEND, SemanticTokensProvider } from './providers/semanticTokens';
+import { VariablesView } from './providers/variablesView';
 import { isRDocument, SicherWorkspace } from './workspace';
 
 export interface SicherApi {
   workspace: SicherWorkspace;
   diagnostics: DiagnosticsController;
+  variables: VariablesView;
 }
 
 export function activate(context: vscode.ExtensionContext): SicherApi {
@@ -21,6 +23,11 @@ export function activate(context: vscode.ExtensionContext): SicherApi {
   const ws = new SicherWorkspace(log);
   const diagnostics = new DiagnosticsController(ws);
   context.subscriptions.push(log, ws, diagnostics);
+  void vscode.commands.executeCommand('setContext', 'sicher.loaded', true);
+
+  // The Variables view in the sicher activity bar container.
+  const variables = new VariablesView(ws, context.workspaceState);
+  context.subscriptions.push(variables, ...variables.register());
 
   context.subscriptions.push(
     vscode.languages.registerDocumentSemanticTokensProvider(SELECTOR, new SemanticTokensProvider(ws), LEGEND),
@@ -179,7 +186,7 @@ export function activate(context: vscode.ExtensionContext): SicherApi {
   for (const doc of vscode.workspace.textDocuments) diagnostics.schedule(doc, 0);
   updateStatus();
 
-  return { workspace: ws, diagnostics };
+  return { workspace: ws, diagnostics, variables };
 }
 
 export function deactivate(): void {

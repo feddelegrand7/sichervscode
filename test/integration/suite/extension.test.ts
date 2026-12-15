@@ -109,6 +109,31 @@ suite('sicher extension', () => {
     for (const t of ['User:sicherType', '%:%:sicherOperator', '%<-%:sicherOperator', 'Status:sicherType']) assert.ok(found.has(t), `${t} in ${[...found].join(' ')}`);
   });
 
+  test('the Variables view lists the variables of the active file', async () => {
+    const a = await api();
+    const uri = file('demo', 'R', 'users.R');
+    const editor = await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri));
+    await vscode.commands.executeCommand('sicher.variables.focus');
+    const deadline = Date.now() + 10_000;
+    while (a.variables.document?.uri.toString() !== uri.toString() || !a.variables.nodes.length) {
+      if (Date.now() > deadline) assert.fail('the Variables view did not show users.R');
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    const groups = a.variables.nodes;
+    assert.deepStrictEqual(groups.map((g) => g.label), ['Typed', 'Untyped']);
+    const admin = groups[0].children.find((n) => n.label === 'admin')!;
+    assert.match(admin.description, /^User · line 6/);
+    assert.deepStrictEqual(admin.children.map((n) => n.label), ['id', 'name', 'email', 'status']);
+    const makeUser = groups[1].children.find((n) => n.label === 'make_user')!;
+    assert.strictEqual(makeUser.children.find((n) => n.label === 'user')?.icon, 'error');
+    assert.ok((a.variables.view.badge?.value ?? 0) > 0, 'error badge');
+    assert.match(a.variables.view.message ?? '', /typed · .* untyped/);
+
+    // A click goes to the variable.
+    await vscode.commands.executeCommand('sicher.variables.reveal', admin);
+    assert.strictEqual(editor.document.getText(editor.selection), 'admin');
+  });
+
   test('re-checks a file when a type it uses changes in another file', async () => {
     const users = file('demo', 'R', 'users.R');
     await vscode.workspace.openTextDocument(users);

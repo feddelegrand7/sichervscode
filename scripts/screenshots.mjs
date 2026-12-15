@@ -173,6 +173,22 @@ try {
     await wait(1500);
     await shot('generate-type');
   });
+
+  // 9. The Variables view, with nested fields and the assignments of a variable with an error.
+  await scene('variables', async () => {
+    await open('06-variables.R', 7, 1);
+    await command('sicher: Focus on Variables View');
+    await wait(1200);
+    const row = (name) => page.getByRole('treeitem', { name: new RegExp('^' + name + ',') }).first();
+    for (const name of ['config', 'ada', 'settings', 'paths']) {
+      await row(name).click();
+      await press('ArrowRight');
+    }
+    await row('a').hover();
+    await wait(1800);
+    await shot('variables');
+    await command('View: Show Explorer');
+  });
 } finally {
   await app.close();
 }

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New **Variables** view, under the sicher icon in the activity bar: every variable of the open R file, typed or not, with its sicher type, its value and the lines that assign it. Lists open up into their fields (declared by the type, or read from the value), functions into their parameters and locals. Type errors, readonly variables and variables without a value are flagged, the icon's badge counts the type errors, and the view follows the cursor. Rows can add a type, go to the type definition, and copy the type or the path (`config$a`)
 - `x %:% Type` on its own declares a variable, as in sicher 0.3.0: later `x <- value` assignments are checked, `Readonly()` variables accept one assignment, and an existing value is checked. It is no longer reported as an incomplete annotation
 - Warns when a declared variable is read before it has a value
 - Reports `x %:% A | B` without parentheses, with a quick fix

@@ -153,7 +153,8 @@
       {
         "command": "sicher.annotateFile",
         "title": "Add Types to All Untyped Variables in File",
-        "category": "sicher"
+        "category": "sicher",
+        "icon": "$(wand)"
       },
       {
         "command": "sicher.generateType",
@@ -174,6 +175,75 @@
         "command": "sicher.reindex",
         "title": "Re-index Type Definitions",
         "category": "sicher"
+      },
+      {
+        "command": "sicher.variables.filter",
+        "title": "Filter Variables…",
+        "category": "sicher",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "sicher.variables.addType",
+        "title": "Add Type",
+        "category": "sicher",
+        "icon": "$(wand)"
+      },
+      {
+        "command": "sicher.variables.goToTypeDefinition",
+        "title": "Go to Type Definition",
+        "category": "sicher"
+      },
+      {
+        "command": "sicher.variables.copyType",
+        "title": "Copy Type",
+        "category": "sicher"
+      },
+      {
+        "command": "sicher.variables.copyPath",
+        "title": "Copy Path",
+        "category": "sicher"
+      },
+      {
+        "command": "sicher.variables.reveal",
+        "title": "Go to Variable",
+        "category": "sicher"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "sicher",
+          "title": "sicher",
+          "icon": "media/activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "sicher": [
+        {
+          "id": "sicher.variables",
+          "name": "Variables",
+          "icon": "media/activity.svg",
+          "contextualTitle": "sicher",
+          "when": "sicher.loaded"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "sicher.variables",
+        "contents": "Open an R file to see its variables, their sicher types and where they are assigned.",
+        "when": "sicher.variables.state == noFile"
+      },
+      {
+        "view": "sicher.variables",
+        "contents": "sicher is not checking this file: it does not use sicher, and its package does not depend on sicher.\n[Check All R Files](command:sicher.enableWorkspace)",
+        "when": "sicher.variables.state == notChecked"
+      },
+      {
+        "view": "sicher.variables",
+        "contents": "No variables in this file yet.",
+        "when": "sicher.variables.state == empty"
       }
     ],
     "menus": {
@@ -189,6 +259,26 @@
         {
           "command": "sicher.menu",
           "when": "false"
+        },
+        {
+          "command": "sicher.variables.addType",
+          "when": "false"
+        },
+        {
+          "command": "sicher.variables.goToTypeDefinition",
+          "when": "false"
+        },
+        {
+          "command": "sicher.variables.copyType",
+          "when": "false"
+        },
+        {
+          "command": "sicher.variables.copyPath",
+          "when": "false"
+        },
+        {
+          "command": "sicher.variables.reveal",
+          "when": "false"
         }
       ],
       "editor/context": [
@@ -196,6 +286,45 @@
           "command": "sicher.generateType",
           "when": "editorLangId == r && editorHasSelection && isWorkspaceTrusted && sicher.active",
           "group": "1_modification@90"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "sicher.variables.filter",
+          "when": "view == sicher.variables",
+          "group": "navigation@1"
+        },
+        {
+          "command": "sicher.annotateFile",
+          "when": "view == sicher.variables && sicher.variables.state == ready",
+          "group": "navigation@2"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "sicher.variables.addType",
+          "when": "view == sicher.variables && viewItem =~ /\\baddType\\b/",
+          "group": "inline"
+        },
+        {
+          "command": "sicher.variables.addType",
+          "when": "view == sicher.variables && viewItem =~ /\\baddType\\b/",
+          "group": "1_types@1"
+        },
+        {
+          "command": "sicher.variables.goToTypeDefinition",
+          "when": "view == sicher.variables && viewItem =~ /\\bdefinition\\b/",
+          "group": "1_types@2"
+        },
+        {
+          "command": "sicher.variables.copyType",
+          "when": "view == sicher.variables && viewItem =~ /\\bcopyType\\b/",
+          "group": "2_copy@1"
+        },
+        {
+          "command": "sicher.variables.copyPath",
+          "when": "view == sicher.variables && viewItem =~ /\\bcopyPath\\b/",
+          "group": "2_copy@2"
         }
       ]
     },

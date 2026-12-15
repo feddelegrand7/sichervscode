@@ -125,6 +125,37 @@ export interface CompletionSite {
   used: string[];
 }
 
+/** One statement that assigns a variable or one of its fields. */
+export interface Assignment {
+  span: Span;
+  /** What is assigned: `x`, `x$field`, `x[[1]]`. */
+  target: string;
+  /** Errors reported on the statement, worded like sicher's. */
+  problems: string[];
+}
+
+/** A variable as the Variables view shows it: what it is, its type, its value and where it is assigned. */
+export interface VariableInfo {
+  name: string;
+  kind: 'typed' | 'untyped' | 'typedFunction' | 'function' | 'param' | 'type';
+  /** Its name where it is declared, or first assigned. */
+  span: Span;
+  /** Declared type (typed variables, typed parameters, type definitions). */
+  type?: SType;
+  /** The binding of a typed variable: says whether it has a value yet. */
+  binding?: Binding;
+  /** Its value, as far as the code shows it. */
+  value?: Shape;
+  signature?: Signature;
+  /** Parameter names of functions and generic types. */
+  params?: string[];
+  assignments: Assignment[];
+  /** Parameters and local variables of a function. */
+  locals: VariableInfo[];
+  /** The quick fix that adds a type, for untyped variables and functions. */
+  addType?: Fix;
+}
+
 export interface Coverage {
   typedVariables: number;
   untypedVariables: number;
@@ -142,6 +173,8 @@ export interface Analysis {
   completionSites: CompletionSite[];
   /** Bindings at the top level of the file once it has run, for other files. */
   topLevel: Map<string, Binding>;
+  /** Top-level variables, functions and types, with the locals of named functions. */
+  variables: VariableInfo[];
   coverage: Coverage;
   /** The file mentions sicher (library(sicher), %:%, sicher::, typed_function(), ...). */
   usesSicher: boolean;
@@ -177,6 +210,9 @@ class Scope {
   readonly vars = new Map<string, Binding>();
   /** Names assigned inside if/for/while in this scope: their shape is not known afterwards. */
   readonly unsettled = new Set<string>();
+  /** Variables of this scope for the Variables view, when the scope has a place there. */
+  readonly infos = new Map<string, VariableInfo>();
+  infoList?: VariableInfo[];
   constructor(
     readonly parent: Scope | undefined,
     readonly kind: 'file' | 'function' | 'local',
@@ -253,6 +289,9 @@ class Analyzer {
   private readonly hoisted = new Map<string, NodeOf<'binary'>>();
   private readonly hoistedTypes = new Map<string, SType | null>();
   private readonly evaluating = new Set<string>();
+  private readonly variables: VariableInfo[] = [];
+  /** Named functions, whose locals are listed under them. */
+  private readonly functionInfo = new Map<NodeOf<'function'>, VariableInfo>();
 
   constructor(
     private readonly text: string,
@@ -261,6 +300,7 @@ class Analyzer {
     this.program = parse(text);
     for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) === 10) this.lineStarts.push(i + 1);
     this.untyped = opts.untyped;
+    this.fileScope.infoList = this.variables;
     this.readDirectives();
   }
 
@@ -279,6 +319,7 @@ class Analyzer {
       symbols: this.symbols,
       completionSites: this.completionSites,
       topLevel: this.fileScope.vars,
+      variables: this.variables,
       coverage: this.coverage,
       usesSicher: usesSicher(this.text),
       mode: this.mode,
@@ -341,6 +382,55 @@ class Analyzer {
 
   private src(span: Span): string {
     return this.text.slice(span.start, span.end);
+  }
+
+  // -------------------------------------------------------------------------
+  // Variables view: every variable with its type, value and assignments
+  // -------------------------------------------------------------------------
+
+  private varInfo(scope: Scope, name: string, span: Span, kind?: VariableInfo['kind']): VariableInfo | undefined {
+    if (!scope.infoList) return undefined;
+    let v = scope.infos.get(name);
+    if (!v) {
+      v = { name, kind: kind ?? 'untyped', span: { start: span.start, end: span.end }, assignments: [], locals: [] };
+      scope.infos.set(name, v);
+      scope.infoList.push(v);
+    } else if (kind) v.kind = kind;
+    return v;
+  }
+
+  /** Errors reported since diagnostic number `start`: the problems of one statement. */
+  private problemsSince(start: number): string[] {
+    return this.diagnostics
+      .slice(start)
+      .filter((d) => (d.severity === 'error' || d.code === 'no-value') && !this.ignoredLines.has(this.lineOf(d.span.start)))
+      .map((d) => d.message);
+  }
+
+  /** Records `stmt` as an assignment of `name`; the value is kept only when sicher accepts it. */
+  private recordAssignment(v: VariableInfo | undefined, stmt: Span, target: string, start: number, value?: Shape): void {
+    if (!v) return;
+    const problems = this.problemsSince(start);
+    if (value && !problems.length) v.value = value;
+    v.assignments.push({ span: { start: stmt.start, end: stmt.end }, target, problems });
+  }
+
+  /** `x$a$b <- v`, `x[["a"]] <- v`, `names(x) <- v`, ...: an assignment of `x`. */
+  private recordFieldAssignment(target: Node, n: NodeOf<'binary'>, scope: Scope, start: number): void {
+    let base: Node = target;
+    while (base.kind === 'dollar' || base.kind === 'index' || (base.kind === 'call' && base.args[0]?.value)) {
+      base = unparen(base.kind === 'call' ? base.args[0].value! : base.obj);
+    }
+    if (base.kind !== 'ident') return;
+    let s: Scope | undefined = scope;
+    while (s && !s.vars.has(base.name)) s = s.parent;
+    const v = s?.infos.get(base.name);
+    if (!v) return;
+    const problems = this.problemsSince(start);
+    v.assignments.push({ span: { start: n.start, end: n.end }, target: oneLine(this.src(n.left)), problems });
+    if (problems.length || !v.value) return;
+    const path = fieldPath(target);
+    v.value = path ? withElement(v.value, path, shapeOf(n.right, this.shapeEnv(scope))) : { kind: v.value.kind, span: v.value.span };
   }
 
   // -------------------------------------------------------------------------
@@ -594,6 +684,7 @@ class Analyzer {
 
   /** `name %:% Type %<-% value` */
   private visitDeclaration(n: NodeOf<'binary'>, scope: Scope, ctx: Context): void {
+    const start = this.diagnostics.length;
     this.token(n.opSpan, 'sicherOperator');
     const ann = unparen(n.left);
     if (ann.kind !== 'binary' || ann.op !== '%:%') {
@@ -621,11 +712,12 @@ class Analyzer {
     this.reportIssues(ctx, checkValue(shape, type, name));
 
     // FunctionOf(): the function is wrapped with typed_function(); check its signature like one.
-    this.declareVariable(name, target, n, type, undefined, scope);
+    this.declareVariable(name, target, n, type, undefined, scope, start, shape);
   }
 
   /** `name %:% Type` on its own: later `name <- value` assignments are checked. */
   private visitBareDeclaration(n: NodeOf<'binary'>, scope: Scope, ctx: Context, statement: boolean): void {
+    const start = this.diagnostics.length;
     this.token(n.opSpan, 'sicherOperator');
     const type = this.evalType(n.right, scope, ctx) ?? UNKNOWN;
     const target = unparen(n.left);
@@ -652,12 +744,20 @@ class Analyzer {
 
     // An existing value is checked and kept.
     if (existing && !unset) this.reportIssues(ctx, checkValue(shapeOf(target, this.shapeEnv(scope)), type, name));
-    this.declareVariable(name, target, n, type, unset, scope);
+    this.declareVariable(name, target, n, type, unset, scope, start);
   }
 
-  private declareVariable(name: string, target: Span, n: Span, type: SType, unset: 'yes' | 'maybe' | undefined, scope: Scope): void {
+  private declareVariable(name: string, target: Span, n: Span, type: SType, unset: 'yes' | 'maybe' | undefined, scope: Scope, start: number, value?: Shape): void {
     const readonly = type.k === 'readonly';
     const binding: Binding = { kind: 'typedVar', name, span: { start: target.start, end: target.end }, type, readonly, unset, file: this.opts.file };
+    const v = this.varInfo(scope, name, target, 'typed');
+    if (v) {
+      v.span = { start: target.start, end: target.end };
+      v.type = type;
+      v.binding = binding;
+      v.addType = undefined;
+      this.recordAssignment(v, n, name, start, value);
+    }
     scope.vars.set(name, binding);
     scope.unsettled.delete(name);
     this.coverage.typedVariables++;
@@ -727,13 +827,16 @@ class Analyzer {
       return this.assignName(name, target, n, into, scope, ctx);
     }
     // Complex assignment: x$f <- v, x[i] <- v, names(x) <- v, ...
+    const start = this.diagnostics.length;
     this.visit(n.right, scope, ctx);
     this.visitComplexAssignment(target, n, scope, ctx);
+    this.recordFieldAssignment(target, n, scope, start);
   }
 
   private assignName(name: string, target: Span, n: NodeOf<'binary'>, into: Scope, scope: Scope, ctx: Context): void {
     const rhs = unparen(n.right);
     const existing = into.vars.get(name);
+    const start = this.diagnostics.length;
 
     // Reassigning a typed variable: checked by sicher on every assignment.
     if (existing?.kind === 'typedVar') {
@@ -742,17 +845,30 @@ class Analyzer {
       this.refs.push({ span: target, kind: 'binding', binding: existing, decl: false });
       if (existing.readonly && !existing.unset) {
         this.report(ctx, target, 'readonly', 'error', `Cannot reassign readonly variable '${name}'. Remove Readonly() from the type declaration if mutation is needed.`);
+        this.recordAssignment(into.infos.get(name), n, name, start);
         return;
       }
-      this.reportIssues(ctx, checkValue(shapeOf(n.right, this.shapeEnv(scope)), existing.type, name));
+      const value = shapeOf(n.right, this.shapeEnv(scope));
+      this.reportIssues(ctx, checkValue(value, existing.type, name));
       // The first value of a variable declared with a bare `x %:% Type`.
       if (existing.unset) existing.unset = ctx.conditional || into !== scope ? 'maybe' : undefined;
+      this.recordAssignment(into.infos.get(name), n, name, start, value);
       return;
     }
 
     // name <- typed_function(...)
     if (isCallTo(rhs, 'typed_function') && (!callNamespace(rhs) || callNamespace(rhs) === 'sicher')) {
+      const v = this.varInfo(into, name, target, 'typedFunction');
+      const fnArg = argument(rhs, 'fn', 0)?.value;
+      const fnNode = fnArg && unparen(fnArg);
+      if (v) {
+        v.locals = [];
+        v.addType = undefined;
+        if (fnNode?.kind === 'function') this.functionInfo.set(fnNode, v);
+      }
       const sig = this.visitTypedFunction(rhs, scope, ctx, name);
+      if (v) v.signature = sig;
+      this.recordAssignment(v, n, name, this.diagnostics.length);
       const binding: Binding = { kind: 'typedFn', name, span: { start: target.start, end: target.end }, sig, file: this.opts.file };
       into.vars.set(name, binding);
       this.coverage.typedFunctions++;
@@ -768,6 +884,12 @@ class Analyzer {
     if (rhs.kind === 'function') {
       const factory = this.asFactory(rhs, scope);
       if (factory) {
+        const v = this.varInfo(into, name, target, 'type');
+        if (v) {
+          v.type = undefined;
+          v.params = rhs.params.map((p) => p.name);
+        }
+        this.recordAssignment(v, n, name, this.diagnostics.length);
         const binding: Binding = {
           kind: 'factory',
           name,
@@ -784,8 +906,19 @@ class Analyzer {
         return;
       }
       into.vars.set(name, { kind: 'function', name, span: { start: target.start, end: target.end }, fn: rhs, file: this.opts.file });
+      const v = this.varInfo(into, name, target, 'function');
+      if (v) {
+        v.type = undefined;
+        v.locals = [];
+        v.params = rhs.params.map((p) => p.name);
+        this.functionInfo.set(rhs, v);
+      }
+      this.recordAssignment(v, n, name, this.diagnostics.length);
       this.visitFunction(rhs, scope, ctx, undefined, name);
-      if (into.kind === 'file' && !existing) this.suggestTypedFunction(name, target, rhs, ctx);
+      if (into.kind === 'file' && !existing) {
+        const fix = this.suggestTypedFunction(name, target, rhs, ctx);
+        if (v && fix) v.addType = fix;
+      }
       return;
     }
 
@@ -796,6 +929,9 @@ class Analyzer {
       const binding: Binding = { kind: 'type', name, span: { start: target.start, end: target.end }, type, file: this.opts.file };
       into.vars.set(name, binding);
       this.hoistedTypes.set(name, type);
+      const v = this.varInfo(into, name, target, 'type');
+      if (v) v.type = type;
+      this.recordAssignment(v, n, name, this.diagnostics.length);
       this.token(target, 'sicherType', 'declaration');
       this.refs.push({ span: target, kind: 'binding', binding, decl: true });
       if (into.kind === 'file') this.symbols.push(typeSymbol(name, type, n, target));
@@ -809,7 +945,18 @@ class Analyzer {
     into.vars.set(name, { kind: 'value', name, span: { start: target.start, end: target.end }, shape, file: this.opts.file });
     if (ctx.conditional || (existing && existing.kind === 'value' && into.unsettled.has(name))) into.unsettled.add(name);
     else into.unsettled.delete(name);
-    if (!known && n.op !== '<<-') this.suggestVariableType(name, target, n, shape, into, ctx);
+    const v = this.varInfo(into, name, target, 'untyped');
+    if (v) {
+      v.type = undefined;
+      v.binding = undefined;
+      v.signature = undefined;
+      v.params = undefined;
+    }
+    this.recordAssignment(v, n, name, start, shape);
+    if (!known && n.op !== '<<-') {
+      const fix = this.suggestVariableType(name, target, n, shape, into, ctx);
+      if (v && fix) v.addType = fix;
+    }
   }
 
   /** `x$field <- v`, `x[[i]] <- v`, `x[i] <- v` on typed variables. */
@@ -893,11 +1040,17 @@ class Analyzer {
 
   private visitFunction(fn: NodeOf<'function'>, scope: Scope, ctx: Context, paramTypes: Map<string, SType> | undefined, owner: string | undefined): void {
     const inner = new Scope(scope, 'function', owner);
+    const info = this.functionInfo.get(fn);
+    if (info) inner.infoList = info.locals;
     for (const p of fn.params) {
       if (p.default) this.visit(p.default, inner, ctx);
       const type = paramTypes?.get(p.name);
       const binding: Binding = { kind: 'param', name: p.name, span: p.nameSpan, type, file: this.opts.file };
       inner.vars.set(p.name, binding);
+      if (p.name !== '...') {
+        const pv = this.varInfo(inner, p.name, p.nameSpan, 'param');
+        if (pv) pv.type = type;
+      }
       if (type) {
         this.token(p.nameSpan, 'parameter', 'typed', 'declaration');
         this.refs.push({ span: p.nameSpan, kind: 'binding', binding, decl: true });
@@ -1089,6 +1242,12 @@ class Analyzer {
           if (sc.vars.get(v.name)?.kind === 'typedVar') {
             sc.vars.set(v.name, { kind: 'value', name: v.name, span: { start: v.start, end: v.end }, file: this.opts.file });
             sc.unsettled.add(v.name);
+            const info = sc.infos.get(v.name);
+            if (info) {
+              info.kind = 'untyped';
+              info.type = undefined;
+              info.binding = undefined;
+            }
             break;
           }
         }
@@ -1248,7 +1407,7 @@ class Analyzer {
   // Suggestions for untyped code
   // -------------------------------------------------------------------------
 
-  private suggestVariableType(name: string, target: Span, n: NodeOf<'binary'>, shape: Shape, scope: Scope, ctx: Context): void {
+  private suggestVariableType(name: string, target: Span, n: NodeOf<'binary'>, shape: Shape, scope: Scope, ctx: Context): Fix | undefined {
     if (name.startsWith('.') || ctx.expectingError || n.op === '->' || this.src(n.opSpan) === '->') return;
     const inferred = inferType(shape, this.opts.strictInference);
     const countable = !ctx.conditional;
@@ -1259,10 +1418,9 @@ class Analyzer {
     const edits: Edit[] = [{ span: { start: target.end, end: n.opSpan.end }, text: `${between}${edit.text}` }];
     // Locals inside functions are only hinted (faint dots), unless the file is strict.
     const severity: Severity = scope.kind === 'function' && this.mode !== 'strict' ? 'hint' : (this.untyped as Severity);
+    const fix: Fix = { title: `Annotate '${name}' as ${inferred.label.length > 40 ? inferred.label.slice(0, 40) + '…' : inferred.label}`, edits, preferred: true };
     if (this.untyped !== 'off') {
-      this.report(ctx, target, 'untyped-variable', severity, `'${name}' has no type. Declare it with sicher: ${name} %:% ${inferred.label.length > 50 ? inferred.code.slice(0, 50) + '…' : inferred.code} %<-% …`, [
-        { title: `Annotate '${name}' as ${inferred.label.length > 40 ? inferred.label.slice(0, 40) + '…' : inferred.label}`, edits, preferred: true },
-      ]);
+      this.report(ctx, target, 'untyped-variable', severity, `'${name}' has no type. Declare it with sicher: ${name} %:% ${inferred.label.length > 50 ? inferred.code.slice(0, 50) + '…' : inferred.code} %<-% …`, [fix]);
     }
     this.hints.push({
       kind: 'inferred',
@@ -1271,12 +1429,12 @@ class Analyzer {
       tooltip: `Inferred sicher type: ${inferred.code}\n\nDouble-click to declare ${name} %:% ${inferred.code} %<-% …`,
       edits,
     });
+    return fix;
   }
 
-  private suggestTypedFunction(name: string, target: Span, fn: NodeOf<'function'>, ctx: Context): void {
+  private suggestTypedFunction(name: string, target: Span, fn: NodeOf<'function'>, ctx: Context): Fix | undefined {
     if (name.startsWith('.') || S3_GENERICS.test(name) || ctx.conditional) return;
     this.coverage.untypedFunctions++;
-    if (this.untyped === 'off') return;
     const env = this.shapeEnv(this.fileScope);
     const params = fn.params
       .filter((p) => p.name !== '...')
@@ -1287,20 +1445,60 @@ class Analyzer {
     const indent = this.lineIndent(target.start);
     const fnText = this.src(fn).replace(/\n/g, `\n  `);
     const replacement = `typed_function(\n${indent}  ${fnText},\n${indent}  params = list(${params.join(', ')})\n${indent})`;
-    this.report(
-      ctx,
-      target,
-      'untyped-function',
-      this.untyped as Severity,
-      `Function '${name}' is not typed: its arguments are not checked. Wrap it with typed_function(fn, params = list(...), .return = Type).`,
-      [{ title: `Convert '${name}' to typed_function()`, edits: [{ span: fn, text: replacement }], preferred: true }],
-    );
+    const fix: Fix = { title: `Convert '${name}' to typed_function()`, edits: [{ span: { start: fn.start, end: fn.end }, text: replacement }], preferred: true };
+    if (this.untyped !== 'off') {
+      this.report(
+        ctx,
+        target,
+        'untyped-function',
+        this.untyped as Severity,
+        `Function '${name}' is not typed: its arguments are not checked. Wrap it with typed_function(fn, params = list(...), .return = Type).`,
+        [fix],
+      );
+    }
+    return fix;
   }
 }
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+function oneLine(text: string): string {
+  return text.replace(/\s*\n\s*/g, ' ');
+}
+
+/** `x$a$b`, `x[["a"]]` → ['a', 'b']; undefined for other targets. */
+function fieldPath(target: Node): string[] | undefined {
+  const names: string[] = [];
+  let t: Node = target;
+  for (;;) {
+    if (t.kind === 'dollar' && t.op === '$' && t.name) {
+      names.unshift(t.name);
+      t = unparen(t.obj);
+    } else if (t.kind === 'index' && t.double && t.args.length === 1 && t.args[0].value?.kind === 'str') {
+      names.unshift(t.args[0].value.value);
+      t = unparen(t.obj);
+    } else return t.kind === 'ident' ? names : undefined;
+  }
+}
+
+/** The shape of a list after `x$path <- value`. */
+function withElement(shape: Shape, path: string[], value: Shape): Shape {
+  if (!path.length) return value;
+  if ((shape.kind !== 'list' && shape.kind !== 'data.frame') || !shape.elements) return { kind: shape.kind, span: shape.span };
+  const [head, ...rest] = path;
+  const elements = [...shape.elements];
+  const i = elements.findIndex((e) => e.name === head);
+  if (!rest.length && value.kind === 'null' && shape.kind === 'list') {
+    if (i >= 0) elements.splice(i, 1);
+  } else if (i >= 0) {
+    elements[i] = { ...elements[i], shape: withElement(elements[i].shape, rest, value) };
+  } else if (!rest.length) {
+    elements.push({ name: head, shape: value });
+  } else return { kind: shape.kind, span: shape.span };
+  return { ...shape, elements, length: shape.kind === 'list' ? elements.length : shape.length };
+}
 
 function mentionsModeOff(n: Node): boolean {
   let found = false;
